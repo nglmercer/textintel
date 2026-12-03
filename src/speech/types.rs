@@ -480,8 +480,9 @@ pub enum SpeechValue {
         unit: String,
     },
     /// One emoji cluster (base plus modifiers, variation selectors and ZWJ
-    /// sequences). Reading comes from a bounded per-locale table; clusters
-    /// outside the table read as silence rather than spelling a glyph.
+    /// sequences). Reading comes from a per-locale data table extended by
+    /// the caller; clusters without any entry stay unsupported and preserve
+    /// their source, like every unresolved speech value.
     Emoji {
         glyph: String,
     },

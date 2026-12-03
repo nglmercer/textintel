@@ -1,0 +1,16 @@
+{
+  "description": "Chat-frequency emoji speech readings per locale: glyph -> [singular, plural].",
+  "structure": "{ \"<locale>\": { \"<glyph>\": [\"<singular>\", \"<plural>\"] } }",
+  "sources": {
+    "es/en": "Hand-curated chat-natural short readings (e.g. carcajada, not the descriptive CLDR label), with explicit plural forms.",
+    "other_locales": "First entry of the official CLDR tts annotation per glyph; plural falls back to the singular form and is meant to be refined per locale over time.",
+    "cldr": {
+      "repository": "https://github.com/unicode-org/cldr-json",
+      "revision": "4d06be52b51bb2f75688d0abe55c52a66afed790",
+      "release": "48.0.0",
+      "license": "Unicode License v3; see LICENSE-CLDR-ANNOTATIONS.txt",
+      "path_pattern": "cldr-json/cldr-annotations-full/annotations/{locale}/annotations.json"
+    }
+  },
+  "coverage": "52 base glyphs (+ VS16 heart variant) x all 20 speech locales; extension and override happen through SpeechOptions.emoji_readings, never by editing code."
+}

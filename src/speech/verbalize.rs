@@ -119,8 +119,7 @@ pub(crate) fn verbalize_document_with_mode(
             ),
             SpeechValue::Emoji { glyph } => (
                 super::symbols::emoji_reading(glyph, document.locale, &options.emoji_readings)
-                    .map(|(singular, _)| singular)
-                    .or(Some(String::new())),
+                    .map(|(singular, _)| singular),
                 Some("emoji has no speech table entry for this locale".into()),
             ),
             SpeechValue::Repetition { count, value } => (
@@ -176,11 +175,8 @@ fn repetition_reading(
 ) -> Option<String> {
     let plural = match value {
         SpeechValue::Emoji { glyph } => {
-            // Unknown emojis are silent in repetition exactly like their
-            // single form instead of falling back to the raw glyphs.
             super::symbols::emoji_reading(glyph, locale, &options.emoji_readings)
                 .map(|(_, plural)| plural)
-                .or(Some(String::new()))
         }
         SpeechValue::BareUnit { unit } => {
             super::lexicons::unit_display_names(locale, unit).map(|(_, plural)| plural)

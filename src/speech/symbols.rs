@@ -1,10 +1,10 @@
 //! Speech-side symbol support: emoji clusters and bare written units.
 //!
-//! This module is deliberately minimal: the emoji table covers the chat
-//! emojis that dominate live-stream comments, not the full Unicode emoji
-//! catalog. Clusters outside the table read as silence — a synthesizer can
-//! do nothing useful with a raw glyph — while bare-unit recognition is
-//! restricted to multi-letter aliases that never collide with ordinary words.
+//! This module is deliberately minimal: the bundled tables cover the chat
+//! emojis and units that dominate live-stream comments, not the full Unicode
+//! catalog. Both tables are data files extended or overridden by the caller
+//! through speech options — never edited in code. Clusters without any entry
+//! stay unsupported and preserve their source like every unresolved value.
 
 use super::types::SpeechLocale;
 
@@ -174,6 +174,7 @@ pub(crate) fn bare_unit_end(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::speech::types::SpeechLocale;
 
     fn no_caller() -> std::collections::BTreeMap<String, String> {
         Default::default()
@@ -223,6 +224,63 @@ mod tests {
         assert!(emoji_reading("❤️", SpeechLocale::Es, &no_emoji_caller()).is_some());
         assert!(emoji_reading("😂", SpeechLocale::En, &no_emoji_caller()).is_some());
         assert!(emoji_reading("🦕", SpeechLocale::Es, &no_emoji_caller()).is_none());
+    }
+
+    #[test]
+    fn bundled_data_covers_every_speech_locale() {
+        let table = bundled_emoji_readings();
+        for locale in SpeechLocale::ALL {
+            let entries = table.get(locale.code());
+            assert!(
+                entries.is_some_and(|entries| !entries.is_empty()),
+                "locale {} lacks bundled emoji readings",
+                locale.code()
+            );
+        }
+    }
+
+    #[test]
+    fn bundled_data_is_well_formed_and_consistent() {
+        let table = bundled_emoji_readings();
+        let reference = table
+            .values()
+            .next()
+            .map(|entries| entries.len())
+            .unwrap_or(0);
+        assert!(reference >= 50, "chat table should stay meaningfully sized");
+        for (locale, entries) in table.iter() {
+            for (glyph, pair) in entries {
+                assert!(!glyph.is_empty(), "{locale}: empty glyph key");
+                assert!(
+                    glyph.chars().count() <= 16,
+                    "{locale}: implausibly long glyph key {glyph:?}"
+                );
+                for form in pair {
+                    assert!(!form.is_empty(), "{locale}: empty reading for {glyph}");
+                    assert!(
+                        form.chars().count() <= 64,
+                        "{locale}: reading for {glyph} exceeds the spoken-form bound"
+                    );
+                }
+            }
+            assert_eq!(
+                entries.len(),
+                reference,
+                "{locale}: glyph coverage diverges across locales"
+            );
+        }
+    }
+
+    #[test]
+    fn non_latin_locales_read_in_their_own_script() {
+        let table = bundled_emoji_readings();
+        let ja = table.get("ja").and_then(|entries| entries.get("😂"));
+        assert!(ja.is_some(), "japanese readings must exist");
+        let reading = &ja.unwrap()[0];
+        assert!(
+            reading.chars().any(|c| c as u32 > 0x2E7F),
+            "japanese reading should not be latin: {reading}"
+        );
     }
 
     #[test]
