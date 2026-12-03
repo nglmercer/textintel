@@ -3,7 +3,7 @@
   "structure": "{ \"<locale>\": { \"<glyph>\": [\"<singular>\", \"<plural>\"] } }",
   "sources": {
     "es/en": "Hand-curated chat-natural short readings (e.g. carcajada, not the descriptive CLDR label), with explicit plural forms.",
-    "other_locales": "First entry of the official CLDR tts annotation per glyph; plural falls back to the singular form and is meant to be refined per locale over time.",
+    "other_locales": "First entry of the official CLDR tts annotation per glyph, full inventory.",
     "cldr": {
       "repository": "https://github.com/unicode-org/cldr-json",
       "revision": "4d06be52b51bb2f75688d0abe55c52a66afed790",
@@ -12,5 +12,5 @@
       "path_pattern": "cldr-json/cldr-annotations-full/annotations/{locale}/annotations.json"
     }
   },
-  "coverage": "52 base glyphs (+ VS16 heart variant) x all 20 speech locales; extension and override happen through SpeechOptions.emoji_readings, never by editing code."
+  "coverage": "Full CLDR annotation inventory (~1500 glyphs/locale including 188 ZWJ sequences) x all 20 speech locales. es/en keep the hand-curated chat-natural readings for the original 53 chat glyphs; de/pt keep refined audible plurals. Expansion entries use the first official CLDR tts annotation with plural=singular fallback, refined per locale over time. Runtime locale -> en fallback absorbs slight upstream coverage divergence. Extension and override happen through SpeechOptions.emoji_readings, never by editing code."
 }

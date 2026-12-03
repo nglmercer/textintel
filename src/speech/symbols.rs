@@ -107,11 +107,20 @@ pub(crate) fn emoji_reading(
     {
         return Some((singular.clone(), plural.clone()));
     }
-    let table = bundled_emoji_readings().get(locale.code())?;
-    table
-        .get(glyph)
-        .or_else(|| table.get(stripped.as_str()))
-        .map(|entry| (entry[0].clone(), entry[1].clone()))
+    let bundled = bundled_emoji_readings();
+    // Locale coverage diverges slightly upstream (a glyph annotated in CLDR
+    // for nineteen locales may be missing in one). Fall back to the English
+    // standardized reading rather than dropping the glyph: a foreign-language
+    // label beats silence for a symbol the caller explicitly rendered.
+    for code in [locale.code(), "en"] {
+        if let Some(entry) = bundled
+            .get(code)
+            .and_then(|table| table.get(glyph).or_else(|| table.get(stripped.as_str())))
+        {
+            return Some((entry[0].clone(), entry[1].clone()));
+        }
+    }
+    None
 }
 
 /// Bundled conservative bare-unit aliases, loaded once from
@@ -223,7 +232,9 @@ mod tests {
     fn emoji_reading_comes_from_bundled_data() {
         assert!(emoji_reading("❤️", SpeechLocale::Es, &no_emoji_caller()).is_some());
         assert!(emoji_reading("😂", SpeechLocale::En, &no_emoji_caller()).is_some());
-        assert!(emoji_reading("🦕", SpeechLocale::Es, &no_emoji_caller()).is_none());
+        // 🦕 is in the CLDR inventory now; a doubled base glyph is not a
+        // valid key anywhere and stays unknown.
+        assert!(emoji_reading("🦕🦕", SpeechLocale::Es, &no_emoji_caller()).is_none());
     }
 
     #[test]
@@ -257,16 +268,25 @@ mod tests {
                 );
                 for form in pair {
                     assert!(!form.is_empty(), "{locale}: empty reading for {glyph}");
+                    // CLDR tts annotations are speakable by design, but
+                    // German compounds legitimately run long (the longest
+                    // upstream form is 65 chars). 96 keeps the sanity bound
+                    // without rejecting official annotations.
                     assert!(
-                        form.chars().count() <= 64,
+                        form.chars().count() <= 96,
                         "{locale}: reading for {glyph} exceeds the spoken-form bound"
                     );
                 }
             }
-            assert_eq!(
-                entries.len(),
-                reference,
-                "{locale}: glyph coverage diverges across locales"
+            // Upstream CLDR annotation coverage diverges slightly across
+            // locales (single glyphs missing in one or two). The runtime
+            // locale -> en fallback in `emoji_reading` absorbs the gap, so
+            // the invariant is near-complete overlap rather than identity.
+            let overlap = entries.len() as f64 / reference as f64;
+            assert!(
+                overlap >= 0.99,
+                "{locale}: coverage {:.1}% of the reference locale",
+                overlap * 100.0
             );
         }
     }
