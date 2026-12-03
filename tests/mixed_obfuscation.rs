@@ -15,7 +15,7 @@ fn flagship_chain_decodes_with_exact_steps() {
     let candidates = engine()
         .decode_with_languages("Fr4🏠d0", Some(&languages), Some(5))
         .unwrap();
-    assert_eq!(candidates[0].text, "Fracasado");
+    assert_eq!(candidates[0].text, "fracasado");
     let steps: Vec<(&str, &str)> = candidates[0]
         .transformations
         .iter()

@@ -275,7 +275,17 @@ pub fn score_candidate_with_evidence_and_weights(
     let frequency_bonus =
         (frequency.ln_1p() / weights.frequency_scale).clamp(0.0, weights.frequency_cap);
     let lexical = (lexical + frequency_bonus).min(1.0);
-    let phonetic = g2p_similarity(surface, source, languages, g2p_provider).unwrap_or(0.5);
+    // Phonetic similarity is evidence for a transformation hypothesis.
+    // For the verbatim identity candidate it is circular — a string is
+    // always perfectly similar to itself — so the neutral prior replaces
+    // the free 1.0 that otherwise lets untransformed text dominate real
+    // decodes on a channel that carries no information.
+    let identity = surface == source;
+    let phonetic = if identity {
+        0.5
+    } else {
+        g2p_similarity(surface, source, languages, g2p_provider).unwrap_or(0.5)
+    };
     let context = context_score(surface, lexical, provider, languages);
     let language = evidence.language_score(languages);
     let symbol = prior.clamp(0.0, 1.0);

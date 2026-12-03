@@ -508,6 +508,25 @@ impl RebusDecoder {
             }
             ranked.sort_by(|left, right| right.score.total_cmp(&left.score));
         }
+        // Near-duplicate collapse: beam paths emit the same reading in
+        // spelling variants that differ only in spacing (`saludos` vs
+        // `salu dos`). They are one hypothesis, not independent evidence —
+        // leaving them in the ranking cannibalizes the confidence gap the
+        // `strong` flag depends on. Keep the highest-scoring variant of each
+        // whitespace-insensitive form so the gap measures separation between
+        // genuinely distinct readings.
+        {
+            let mut seen = std::collections::HashSet::new();
+            ranked.retain(|candidate| {
+                let compact: String = candidate
+                    .text
+                    .chars()
+                    .filter(|ch| !ch.is_whitespace())
+                    .collect::<String>()
+                    .to_lowercase();
+                seen.insert(compact)
+            });
+        }
         // Abstention: no trustworthy reading (best below the floor), or
         // an ambiguous one (weak best with no separation from the runner
         // up). Returning nothing beats returning a junk ranking.
