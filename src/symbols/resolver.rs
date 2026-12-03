@@ -13,7 +13,30 @@ pub fn resolve_symbols_with_provider(
         .into_iter()
         .filter(|segment| matches!(segment.segment_type.as_str(), "emoji" | "symbol" | "number"))
         .map(|segment| {
+            // CLDR keys are bare: input sequences often carry VS16 after
+            // pictographic bases while the resource keys never do. Fall back
+            // to the stripped form for every knowledge lookup.
+            let stripped: String = segment.text.chars().filter(|c| *c != '\u{fe0f}').collect();
+            let lookup_key = if stripped.len() != segment.text.len() {
+                stripped.as_str()
+            } else {
+                segment.text.as_str()
+            };
             let mut readings = provider.readings(&segment.text, max_readings);
+            if readings.is_empty() && lookup_key != segment.text {
+                readings = provider.readings(lookup_key, max_readings);
+            }
+            let unicode_name = provider
+                .unicode_name(&segment.text)
+                .or_else(|| provider.unicode_name(lookup_key));
+            let concepts = {
+                let direct = provider.concepts(&segment.text);
+                if direct.is_empty() && lookup_key != segment.text {
+                    provider.concepts(lookup_key)
+                } else {
+                    direct
+                }
+            };
             if readings.is_empty() && segment.segment_type == "emoji" {
                 readings.push(
                     crate::core::types::SymbolReading::new("unknown", Some("und"), 0.3, "unknown")
@@ -36,8 +59,8 @@ pub fn resolve_symbols_with_provider(
                 start: segment.start,
                 end: segment.end,
                 kind: segment.segment_type,
-                unicode_name: provider.unicode_name(&segment.text),
-                concepts: provider.concepts(&segment.text),
+                unicode_name,
+                concepts,
                 readings,
             }
         })
