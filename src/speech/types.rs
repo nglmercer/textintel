@@ -305,8 +305,24 @@ pub struct SpeechOptions {
     #[serde(default)]
     pub currency_symbols: std::collections::BTreeMap<String, String>,
     /// Opt-in written unit aliases mapped to canonical CLDR unit keys.
+    /// Besides quantity use, aliases of at least two letters are also read
+    /// when they appear bare (`cuantos km`), extending the bundled
+    /// conservative defaults.
     #[serde(default)]
     pub unit_aliases: std::collections::BTreeMap<String, String>,
+    /// Caller emoji readings: glyph -> (singular, plural). Entries override
+    /// the bundled chat-frequency table; emojis without any entry read as
+    /// silence rather than spelling a glyph.
+    #[serde(default)]
+    pub emoji_readings: std::collections::BTreeMap<String, (String, String)>,
+    /// Opt-in chat-obfuscation decoding before parsing: tokens mixing
+    /// letters and digits (`1d10t`) or carrying leet symbols are rewritten
+    /// to their intended reading so speech normalization verbalizes them.
+    /// Off by default — the speech path is lossless unless the caller
+    /// explicitly asks for chat decoding. Ordinary text and numbers pass
+    /// through untouched either way.
+    #[serde(default)]
+    pub decode_obfuscation: bool,
     pub max_input_chars: usize,
     pub max_spans: usize,
 }
@@ -338,6 +354,15 @@ impl SpeechOptions {
         let max_chars = super::dictionary::MAX_ENTRY_CHARS;
         if self.unit_aliases.len() > max_entries
             || self.currency_symbols.len() > max_entries
+            || self.emoji_readings.len() > max_entries
+            || self.emoji_readings.iter().any(|(glyph, (singular, plural))| {
+                glyph.is_empty()
+                    || singular.is_empty()
+                    || plural.is_empty()
+                    || glyph.chars().count() > max_chars
+                    || singular.chars().count() > max_chars
+                    || plural.chars().count() > max_chars
+            })
             || self.unit_aliases.iter().any(|(alias, key)| {
                 alias.chars().count() > max_chars || key.chars().count() > max_chars
             })
@@ -376,6 +401,8 @@ impl SpeechOptions {
             default_currency: None,
             currency_symbols: Default::default(),
             unit_aliases: Default::default(),
+            emoji_readings: Default::default(),
+            decode_obfuscation: false,
             max_input_chars: 8192,
             max_spans: 512,
         }
@@ -445,6 +472,26 @@ pub enum SpeechValue {
     Measure {
         unit: String,
         value: NumberValue,
+    },
+    /// A bare written unit with no quantity attached (`km` in `cuantos km`).
+    /// The unit value is the canonical CLDR key; only conservative multi-letter
+    /// aliases that never collide with ordinary words classify this way.
+    BareUnit {
+        unit: String,
+    },
+    /// One emoji cluster (base plus modifiers, variation selectors and ZWJ
+    /// sequences). Reading comes from a bounded per-locale table; clusters
+    /// outside the table read as silence rather than spelling a glyph.
+    Emoji {
+        glyph: String,
+    },
+    /// A run of identical consecutive symbols collapsed for speech: two or
+    /// more adjacent copies of the same emoji or bare unit (separated at most
+    /// by whitespace) read once as a counted plural. Never produced by the
+    /// parser; introduced by the verbalizer's run compression.
+    Repetition {
+        count: u32,
+        value: Box<SpeechValue>,
     },
     Identifier {
         kind: String,

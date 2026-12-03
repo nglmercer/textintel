@@ -23,6 +23,7 @@ mod core;
 pub mod dictionary;
 mod lexer;
 mod shapes;
+mod symbols;
 
 pub mod locales;
 

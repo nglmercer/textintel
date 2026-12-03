@@ -251,5 +251,51 @@ pub(super) fn unit_forms(locale: SpeechLocale) -> &'static [(String, &'static st
     forms.get(locale.code()).map(Vec::as_slice).unwrap_or(&[])
 }
 
+/// Singular/plural display names of a canonical unit key for the locale,
+/// extracted from the CLDR count patterns. Used for bare units, where no
+/// number governs agreement: the plural display form is the citation form.
+pub(super) fn unit_display_names(locale: SpeechLocale, key: &str) -> Option<(String, String)> {
+    type Names = BTreeMap<String, BTreeMap<String, (String, String)>>;
+    static NAMES: OnceLock<Names> = OnceLock::new();
+    let names = NAMES.get_or_init(|| {
+        let mut out = BTreeMap::new();
+        for (language, entry) in data() {
+            let mut units_out = BTreeMap::new();
+            if let Some(units) = entry.get("units").and_then(Value::as_object) {
+                for (key, entry) in units {
+                    let Some(patterns) = entry.as_object() else {
+                        continue;
+                    };
+                    let strip = |category: &str| {
+                        patterns
+                            .get(category)
+                            .and_then(Value::as_str)
+                            .and_then(|s| s.strip_prefix("{0}"))
+                            .map(str::trim)
+                            .filter(|form| !form.is_empty() && !form.contains('{'))
+                            .map(str::to_owned)
+                    };
+                    let plural = strip("unitPattern-count-other").or_else(|| {
+                        entry
+                            .get("displayName")
+                            .and_then(Value::as_str)
+                            .map(str::to_owned)
+                    });
+                    let singular = strip("unitPattern-count-one").or_else(|| plural.clone());
+                    if let (Some(singular), Some(plural)) = (singular, plural) {
+                        units_out.insert(key.clone(), (singular, plural));
+                    }
+                }
+            }
+            out.insert(language.clone(), units_out);
+        }
+        out
+    });
+    names
+        .get(locale.code())
+        .and_then(|units| units.get(key))
+        .cloned()
+}
+
 const LEXICONS: &str = include_str!("data/lexicons.json");
 const UNIT_SYMBOLS: &str = include_str!("data/unit-symbols.json");

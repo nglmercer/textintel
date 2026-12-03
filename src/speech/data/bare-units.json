@@ -1,0 +1,15 @@
+{
+ "cm": "length-centimeter",
+ "gb": "digital-gigabyte",
+ "kb": "digital-kilobyte",
+ "kg": "mass-kilogram",
+ "km": "length-kilometer",
+ "km/h": "speed-kilometer-per-hour",
+ "kmh": "speed-kilometer-per-hour",
+ "mb": "digital-megabyte",
+ "mg": "mass-milligram",
+ "ml": "volume-milliliter",
+ "mm": "length-millimeter",
+ "mph": "speed-mile-per-hour",
+ "tb": "digital-terabyte"
+}

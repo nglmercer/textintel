@@ -114,6 +114,14 @@ fn parse_with_regions(
                     },
                 ));
             }
+            if let Some(end) = super::symbols::emoji_cluster_end(text, cursor) {
+                return Some((
+                    end,
+                    SpeechValue::Emoji {
+                        glyph: text[cursor..end].to_owned(),
+                    },
+                ));
+            }
             parse_at(text, cursor, options)
         }) {
             if plain_start < cursor {
@@ -272,6 +280,11 @@ fn parse_at(text: &str, start: usize, options: &SpeechOptions) -> Option<(usize,
     ) && let Some(found) = super::quantities::parse_at(text, start, options)
     {
         return Some(found);
+    }
+    // Bare written units are the weakest classifier: they only fire when
+    // nothing numeric, temporal or quantity-shaped claimed the position.
+    if let Some((end, key)) = super::symbols::bare_unit_end(text, start, &options.unit_aliases) {
+        return Some((end, SpeechValue::BareUnit { unit: key.to_owned() }));
     }
     if let Some((end, value)) = super::expressions::parse_at(text, start, options) {
         return Some((end, SpeechValue::Expression { value }));

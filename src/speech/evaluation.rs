@@ -323,6 +323,9 @@ pub struct SpeechEvalReport {
 pub fn speech_kind(value: &SpeechValue) -> &'static str {
     match value {
         SpeechValue::Text => "text",
+        SpeechValue::BareUnit { .. } => "unit",
+        SpeechValue::Emoji { .. } => "emoji",
+        SpeechValue::Repetition { .. } => "repetition",
         SpeechValue::Abbreviation { .. } => "abbreviation",
         SpeechValue::InflectedNumber { .. } => "number",
         SpeechValue::MeasuredExpression { .. } => "measure",

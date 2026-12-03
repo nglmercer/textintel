@@ -18,7 +18,7 @@ use crate::lexical::character::char_features;
 use crate::lexical::minhash::{minhash_signature, simhash};
 use crate::lexical::ngrams::word_ngrams;
 use crate::lexical::tokenizer::{simple_lemmas_with_provider, stop_words_with_provider, tokenize};
-use crate::normalization::leetspeak::apply_leet;
+use crate::normalization::leetspeak::{apply_leet, apply_leet_token_aware};
 use crate::normalization::repetition::collapse_repetition;
 use crate::normalization::unicode::{casefold_text, nfkc};
 use crate::normalization::whitespace::normalize_whitespace;
@@ -443,7 +443,7 @@ impl TextIntelligence {
 
         let started = Instant::now();
         let normalized = normalize_whitespace(&collapse_repetition(
-            &apply_leet(&casefold_text(&nfkc(text))),
+            &apply_leet_token_aware(&casefold_text(&nfkc(text))),
             self.config.repetition_keep,
         ));
         let mut normalization_views = BTreeMap::new();

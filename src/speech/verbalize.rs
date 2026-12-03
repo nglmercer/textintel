@@ -10,7 +10,7 @@ use super::numbers::{verbalize_number, verbalize_number_feminine, verbalize_with
 use super::parser::parse_for_speech;
 use super::types::{
     NumberReading, NumberValue, SpeechDocument, SpeechLocale, SpeechNormalization, SpeechOptions,
-    SpeechReading, SpeechValue,
+    SpeechReading, SpeechSpan, SpeechValue,
 };
 use crate::TextIntelError;
 
@@ -18,7 +18,14 @@ pub fn normalize_for_speech(
     text: &str,
     options: &SpeechOptions,
 ) -> Result<SpeechNormalization, TextIntelError> {
-    verbalize_document_with_options(&parse_for_speech(text, options)?, options)
+    let decoded;
+    let input = if options.decode_obfuscation {
+        decoded = crate::normalization::leetspeak::decode_obfuscated_tokens(text);
+        decoded.as_str()
+    } else {
+        text
+    };
+    verbalize_document_with_options(&parse_for_speech(input, options)?, options)
 }
 
 /// Verbalize a document, rejecting externally constructed invalid span maps.
@@ -65,7 +72,8 @@ pub(crate) fn verbalize_document_with_mode(
     let mut readings = Vec::with_capacity(document.spans.len());
     let mut fully_supported = true;
     let mut abbreviation_matcher = None;
-    for span in &document.spans {
+    let compressed = compress_repetitions(document);
+    for span in &compressed {
         if span.start != cursor
             || span.end <= span.start
             || document.text.get(span.start..span.end) != Some(span.source.as_str())
@@ -104,6 +112,21 @@ pub(crate) fn verbalize_document_with_mode(
             SpeechValue::Currency { code, value } => (super::quantities::render(&span.value,&span.source,options).or_else(||money(document.locale, code, value)), Some("currency, fractional precision, or currency grammar is not supported for this locale".to_string())),
             SpeechValue::Percent { value } => (super::quantities::render(&span.value,&span.source,options).or_else(||quantity(document.locale, "concentr-percent", value)), Some("percent grammar or number range is not supported for this locale".to_string())),
             SpeechValue::Measure { unit, value } => (super::quantities::render(&span.value,&span.source,options).or_else(||unit_key(unit).and_then(|key| quantity(document.locale, key, value))), Some("unit, agreement, or number range is not supported for this locale".to_string())),
+            SpeechValue::BareUnit { unit } => (
+                super::lexicons::unit_display_names(document.locale, unit)
+                    .map(|(_, plural)| plural),
+                Some("bare unit has no display form for this locale".into()),
+            ),
+            SpeechValue::Emoji { glyph } => (
+                super::symbols::emoji_reading(glyph, document.locale, &options.emoji_readings)
+                    .map(|(singular, _)| singular)
+                    .or(Some(String::new())),
+                Some("emoji has no speech table entry for this locale".into()),
+            ),
+            SpeechValue::Repetition { count, value } => (
+                repetition_reading(value, *count, document.locale, options),
+                Some("repeated symbol has no speech reading for this locale".into()),
+            ),
             SpeechValue::Identifier { kind } => (None, Some(format!("identifier {kind:?} requires an explicit application reading policy"))),
             SpeechValue::Ambiguous { reason } => (None, Some(reason.clone())),
         };
@@ -140,6 +163,103 @@ pub(crate) fn verbalize_document_with_mode(
         readings,
         fully_supported,
     })
+}
+
+/// Counted plural reading of a compressed symbol run: `❤️❤️❤️` reads
+/// "tres corazones", not "corazón corazón corazón". Runs of unknown emojis
+/// stay silent like their single form.
+fn repetition_reading(
+    value: &SpeechValue,
+    count: u32,
+    locale: SpeechLocale,
+    options: &SpeechOptions,
+) -> Option<String> {
+    let plural = match value {
+        SpeechValue::Emoji { glyph } => {
+            // Unknown emojis are silent in repetition exactly like their
+            // single form instead of falling back to the raw glyphs.
+            super::symbols::emoji_reading(glyph, locale, &options.emoji_readings)
+                .map(|(_, plural)| plural)
+                .or(Some(String::new()))
+        }
+        SpeechValue::BareUnit { unit } => {
+            super::lexicons::unit_display_names(locale, unit).map(|(_, plural)| plural)
+        }
+        _ => None,
+    }?;
+    if plural.is_empty() {
+        return Some(String::new());
+    }
+    let count_words = cardinal(locale, count)?;
+    Some(format!("{count_words} {plural}"))
+}
+
+/// Collapses runs of identical consecutive emojis or bare units into one
+/// [`SpeechValue::Repetition`] span. Elements separated only by whitespace
+/// still form one run, because that is how chat spam is written.
+pub(crate) fn compress_repetitions(document: &SpeechDocument) -> Vec<SpeechSpan> {
+    fn compressible(value: &SpeechValue) -> bool {
+        matches!(value, SpeechValue::Emoji { .. } | SpeechValue::BareUnit { .. })
+    }
+    fn same_kind(a: &SpeechValue, b: &SpeechValue) -> bool {
+        match (a, b) {
+            (SpeechValue::Emoji { glyph: x }, SpeechValue::Emoji { glyph: y }) => x == y,
+            (SpeechValue::BareUnit { unit: x }, SpeechValue::BareUnit { unit: y }) => x == y,
+            _ => false,
+        }
+    }
+    let spans = &document.spans;
+    let mut out = Vec::with_capacity(spans.len());
+    let mut index = 0;
+    while index < spans.len() {
+        let span = &spans[index];
+        if !compressible(&span.value) {
+            out.push(span.clone());
+            index += 1;
+            continue;
+        }
+        let mut count = 1u32;
+        let mut last = index;
+        let mut lookahead = index + 1;
+        while lookahead < spans.len() {
+            let next = &spans[lookahead];
+            if matches!(&next.value, SpeechValue::Text) && next.source.trim().is_empty() {
+                // Tentative separator: only committed when another identical
+                // element follows it.
+                if lookahead + 1 < spans.len() && same_kind(&span.value, &spans[lookahead + 1].value) {
+                    count += 1;
+                    last = lookahead + 1;
+                    lookahead += 2;
+                    continue;
+                }
+                break;
+            }
+            if same_kind(&span.value, &next.value) {
+                count += 1;
+                last = lookahead;
+                lookahead += 1;
+                continue;
+            }
+            break;
+        }
+        if count >= 2 {
+            let end = spans[last].end;
+            out.push(SpeechSpan {
+                start: span.start,
+                end,
+                source: document.text[span.start..end].to_owned(),
+                value: SpeechValue::Repetition {
+                    count,
+                    value: Box::new(span.value.clone()),
+                },
+            });
+            index = last + 1;
+        } else {
+            out.push(span.clone());
+            index += 1;
+        }
+    }
+    out
 }
 
 fn abbreviation(

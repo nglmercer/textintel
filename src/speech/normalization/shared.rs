@@ -126,6 +126,10 @@ fn change_kind(value: &SpeechValue) -> Option<ChangeKind> {
                 ChangeKind::Date
             }
         }
+        SpeechValue::BareUnit { .. } => ChangeKind::Unit,
+        // Emoji and repetition compression are deterministic renderings,
+        // never ambiguity warnings.
+        SpeechValue::Emoji { .. } | SpeechValue::Repetition { .. } => return None,
         SpeechValue::Ambiguous { .. } => ChangeKind::Number,
     })
 }
