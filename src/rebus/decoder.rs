@@ -540,6 +540,18 @@ impl RebusDecoder {
                 && candidate.score >= 0.5
                 && candidate.confidence_gap >= self.config.strong_confidence_gap;
         }
+        // Decoded readings are hypotheses in canonical form: obfuscated
+        // input casing is noise inherited from the leet tokens (`salU2` ->
+        // `saludos`, not `salUdos`). Only the verbatim identity candidate
+        // keeps the original casing.
+        for candidate in ranked.iter_mut() {
+            if candidate.text != text {
+                let lowered = candidate.text.to_lowercase();
+                if lowered != candidate.text {
+                    candidate.text = lowered;
+                }
+            }
+        }
         ranked.truncate(limit);
         ranked
     }

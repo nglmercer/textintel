@@ -67,7 +67,9 @@ fn explain_shows_transformation_chains() {
         .expect("run textintel binary");
     assert!(output.status.success());
     let text = String::from_utf8_lossy(&output.stdout);
-    assert!(text.contains("Fracasado"), "missing decode: {text}");
+    // Decoded readings are canonical lowercase hypotheses: obfuscated input
+    // casing is noise inherited from the leet tokens, never evidence.
+    assert!(text.contains("fracasado"), "missing decode: {text}");
     assert!(text.contains("🏠 = casa"), "missing chain step: {text}");
 }
 
